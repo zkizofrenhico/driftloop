@@ -793,13 +793,21 @@ function fxDown() { if (FXL <= 1) return false; FXL--; try { localStorage.setIte
 let bloomC = null, bloomG = null;
 const BLOOM_OK = (function () { try { const g = document.createElement('canvas').getContext('2d'); return 'filter' in g; } catch(e) { return false; } })();
 let bloomS = null, bloomSG = null;
+// Lienzos de trabajo que reciben una copia de la pantalla: si son muy chicos el celular los arma en memoria común
+// y tiene que traer la imagen de vuelta desde la placa de video en cada cuadro (eso frena todo, como pasaba de noche).
+// Con este tamaño mínimo quedan en la placa de video y la copia es instantánea.
+function gpuSize(w, h, div) {
+  let bw = Math.max(1, Math.ceil(w/div)), bh = Math.max(1, Math.ceil(h/div)); const a = bw*bh, MIN = 72000;
+  if (a < MIN) { const k = Math.sqrt(MIN/a); bw = Math.min(w, Math.ceil(bw*k)); bh = Math.min(h, Math.ceil(bh*k)); }
+  return [bw, bh];
+}
 function drawBloom() {
   if (FXL < 3) return;
   const k = WX.night ? 0.26 : WX.dusk ? 0.14 : THEME.lava ? 0.12 : 0;   // de día solo brilla la lava
   if (!k) return;
   // sin "filter" del lienzo (en muchos celulares es lentísimo y era lo que trababa de noche):
   // se achica la imagen, se multiplica por sí misma para quedarse con lo más brillante y se agranda (eso solo ya la difumina)
-  const bw = Math.max(1, Math.ceil(cv.width/8)), bh = Math.max(1, Math.ceil(cv.height/8)), sw = Math.max(1, bw >> 1), sh = Math.max(1, bh >> 1);
+  const [bw, bh] = gpuSize(cv.width, cv.height, 8), [sw, sh] = gpuSize(cv.width, cv.height, 16);
   if (!bloomC || bloomC.width !== bw || bloomC.height !== bh) { bloomC = mkCanvas(bw, bh); bloomG = bloomC.getContext('2d'); bloomS = mkCanvas(sw, sh); bloomSG = bloomS.getContext('2d'); }
   bloomG.globalCompositeOperation = 'copy'; bloomG.globalAlpha = 1; bloomG.imageSmoothingEnabled = true; bloomG.drawImage(cv, 0, 0, bw, bh);
   bloomSG.globalCompositeOperation = 'copy'; bloomSG.imageSmoothingEnabled = true; bloomSG.drawImage(bloomC, 0, 0, sw, sh);
@@ -4560,7 +4568,7 @@ function drawWeatherOverlay() {
     gradeDay = ctx.createLinearGradient(0, 0, W*0.55, H); gradeDay.addColorStop(0, 'rgba(255,240,205,.42)'); gradeDay.addColorStop(0.5, 'rgba(255,240,215,.10)'); gradeDay.addColorStop(1, 'rgba(46,70,120,.36)');
   }
   // de día: sol cálido de un lado y sombra fría del otro, con más contraste
-  if (!WX.dusk && !WX.night && FXL >= 2 && WX.skyK < 0.6) {
+  if (!WX.dusk && !WX.night && FXL >= 3 && WX.skyK < 0.6) {
     ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 1 - WX.skyK/0.6; ctx.fillStyle = gradeDay; ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
@@ -4706,7 +4714,7 @@ function drawSpeedBlur() {
   sbK += (want - sbK)*Math.min(1, (lastDt || 0.016)*5);
   if (sbK < 0.03) return;
   // todo se arma en un lienzo chico (1/6): una sola copia de pantalla completa por cuadro
-  const bw = Math.max(1, Math.ceil(cv.width/6)), bh = Math.max(1, Math.ceil(cv.height/6));
+  const [bw, bh] = gpuSize(cv.width, cv.height, 6);
   if (!sbC || sbC.width !== bw || sbC.height !== bh) {
     sbC = mkCanvas(bw, bh); sbG = sbC.getContext('2d'); sbC2 = mkCanvas(bw, bh); sbG2 = sbC2.getContext('2d');
     sbMask = sbG.createRadialGradient(bw/2, bh*0.64, Math.min(bw, bh)*0.36, bw/2, bh*0.64, Math.hypot(bw, bh)*0.62);
