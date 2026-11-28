@@ -5537,7 +5537,7 @@ function pRender() {
     btn('↻ REINICIAR CARRERA', '', () => { closePause(); if (elimMode) startElim(); else if (duoMode) startDuo(); else if (driftMode) startDrift(); else if(player && player.headToHead) startHeadToHead(player.headToHead); else if(player && player.comeback) startComeback(); else { resetRace(); startCountdown(); } });
     btn('SALIR AL MENÚ', '', () => { closePause(); if (tut) endTutorial(true); endChampRace(); endTT(); endElim(); endDuo(); endDrift(); endEvent(); resetRace(); state = 'menu'; stateT = 0; });
   } else { btn('✓ LISTO', 'go', () => closePause()); btn('▶ VER LA INTRO', '', () => { closePause(); startIntro(); }, '#pHelp'); btn('👆 REPETIR EL TUTORIAL', '', () => { closePause(); startTutorial(); }, '#pHelp');
-    btn(cloudOn() ? '☁ NUBE · ' + (fbAuth.email || 'GOOGLE') : '☁ GUARDAR EN LA NUBE (GOOGLE)', cloudOn() ? '' : 'go', () => openCloud(), '#pAccount'); btn('📤 COPIAR CÓDIGO DE RESPALDO', '', () => openBackup('export'), '#pAccount'); btn('📥 RESTAURAR PARTIDA', '', () => openBackup('import'), '#pAccount');
+    btn('', 'googleAccess', () => openCloud(), '#pAccount'); q('#pAccount .googleAccess').dataset.googleAccess = 'settings'; refreshGoogleAccess(); btn('📤 COPIAR CÓDIGO DE RESPALDO', '', () => openBackup('export'), '#pAccount'); btn('📥 RESTAURAR PARTIDA', '', () => openBackup('import'), '#pAccount');
     if (fbAuth && fbAuth.uid) btn('🗑 BORRAR MI CUENTA Y DATOS ONLINE', 'danger', () => openDeleteAccount(), '#pAccount'); }
 
   const row = (parent, label, sub, ctrl) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div>${label}${sub ? `<small>${sub}</small>` : ''}</div>`; r.appendChild(ctrl); q(parent).appendChild(r); };
@@ -5740,7 +5740,7 @@ function mRender(anim) {
   const goal = pilotGoal();
   const lv = prof.lvl || 1, gc = prof.tut ? guideCup() : null, adv = lv >= 3 || (SET.mode && SET.mode !== 'carrera');
   mEl.innerHTML = `
-    <div class="top">${lvlPillHTML()}<div class="topright">${prof.streak && prof.streak.n > 1 ? `<div class="pill strk">🔥 ${prof.streak.n}</div>` : ''}<div class="pill money">${fmtMoney(prof.money)}</div><button class="gear" data-a="opt" aria-label="${LX('Opciones','Settings')}">${navIcon('opt')}</button></div></div>
+    <div class="top">${lvlPillHTML()}<div class="topright">${prof.streak && prof.streak.n > 1 ? `<div class="pill strk">🔥 ${prof.streak.n}</div>` : ''}<div class="pill money">${fmtMoney(prof.money)}</div><button class="googleAccess" data-a="google" data-google-access="home"></button><button class="gear" data-a="opt" aria-label="${LX('Opciones','Settings')}">${navIcon('opt')}</button></div></div>
     <div class="logo"><span class="l1">DRIFT</span><span class="l2">LOOP</span></div>
     <div class="hero"><div class="heroLabel">${LX('VEHÍCULO ACTUAL','CURRENT VEHICLE')}</div><canvas id="mHero"></canvas><div class="cname"><b>${m.name}</b> #${prof.num}</div></div>
     <div class="homeSection">${LX('CARRERA LIBRE','FREE RACE')}</div>
@@ -5753,6 +5753,7 @@ function mRender(anim) {
     <button class="go" data-a="free"><span>${LX('CORRER','RACE')} ▶</span></button>
     ${goal ? `<button class="nextGoal" data-a="pilotgoal"><div class="goalIcon">${navIcon('cup')}</div><div><small>${LX('PRÓXIMA META','NEXT GOAL')}</small><strong>${goal.title}</strong><em>${goal.sub}</em></div><span>›</span></button>` : ''}
     <nav class="mainNav">${menuNav('home')}</nav>`;
+  refreshGoogleAccess();
   { const lg = mEl.querySelector('.logo'); if (lg) lg.onclick = () => { const n = performance.now(); diagTaps = diagTaps.filter(t => n - t < 2500); diagTaps.push(n); if (diagTaps.length >= 5) { diagTaps = []; diagToggle(); } }; }
   mEl.querySelectorAll('[data-a]').forEach(b => b.onclick = ev => {
     ev.stopPropagation(); const act = b.dataset.a;
@@ -5773,6 +5774,7 @@ function mRender(anim) {
     else if (act === 'lvl') openLevelPanel();
     else if (act === 'gar') openGarage();
     else if (act === 'rank') openRanking();
+    else if (act === 'google') openCloud();
     else if (act === 'opt') openPause(true);
     else if (act === 'tracks') { initAudio(); sfxBlip(880, 0.06); openTracksPanel(); }
     else if (act === 't-' || act === 't+') cycleTrackDir(act === 't+' ? 1 : -1);
@@ -7170,7 +7172,7 @@ const FS_BASE = `https://firestore.googleapis.com/v1/projects/${FB.project}/data
 let fbAuth = null;
 const fbFetch = (u, o) => { const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; const tm = setTimeout(() => ac && ac.abort(), 12000); return fetch(u, Object.assign({}, o, ac ? { signal: ac.signal } : {})).finally(() => clearTimeout(tm)); };
 try { fbAuth = JSON.parse(localStorage.getItem('driftloop2test_fb')) || null; } catch(e) {}
-function fbSave() { try { localStorage.setItem('driftloop2test_fb', JSON.stringify(fbAuth)); } catch(e) {} }
+function fbSave() { try { localStorage.setItem('driftloop2test_fb', JSON.stringify(fbAuth)); } catch(e) {} refreshGoogleAccess(); }
 async function fbToken() {
   if (fbAuth && fbAuth.idToken && fbAuth.exp > Date.now() + 60000) return fbAuth.idToken;
   let r, j;
@@ -7191,7 +7193,6 @@ function hexOK(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#888'; }
 const fsEnc = o => { const f = {}; for (const k in o) { const v = o[k]; f[k] = typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: String(v) }; } return { fields: f }; };
 const fsDec = d => { const o = {}, f = (d && d.fields) || {}; for (const k in f) { const v = f[k]; o[k] = 'stringValue' in v ? v.stringValue : 'integerValue' in v ? +v.integerValue : 'doubleValue' in v ? v.doubleValue : null; } return o; };
 async function fsReq(method, path, body) {
-  throw new Error("Offline experimental build");
   const tk = await fbToken();
   const r = await fbFetch(FS_BASE + path, { method, headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 404) return null;
@@ -7203,8 +7204,8 @@ async function fsReq(method, path, body) {
 const LG_WORLD = { code: 'MUNDIAL', name: 'MUNDIAL', world: true };
 // circuitos de rally rehechos (toda la pista suelta): sus tiempos viejos ya no valen, así que el ránking usa una clave nueva y los viejos no se muestran
 const RK_RESET = { rally: 1, rsierra: 1, rdesierto: 1, rblanco: 1 };
-const rkT = k => RK_RESET[k] ? k + '_v2' : k;
-function rkFix(arr) { return arr.filter(x => !RK_RESET[x.track]).map(x => { if (x.track && /_v2$/.test(x.track)) x.track = x.track.slice(0, -3); return x; }); }
+const rkT = k => (RK_RESET[k] ? k + '_v2' : k) + '_d2';   // 2.0: pistas agrandadas, tiempos aparte de la versión 1
+function rkFix(arr) { return arr.filter(x => x.track && /_d2$/.test(x.track)).map(x => { x.track = x.track.slice(0, -3); if (/_v2$/.test(x.track)) x.track = x.track.slice(0, -3); return x; }); }
 const LG_WCATS = [['all', 'Todos', 'All'], ['', 'Autos', 'Cars'], ['rally', 'Rally', 'Rally'], ['truck', 'Camiones', 'Trucks'], ['formula', 'Fórmula', 'Formula'], ['moto', 'Motos', 'Bikes']];
 async function lgWorldTimes(track) {   // solo los tiempos de un circuito
   const f = ['uid', 'name', 'track', 't', 'c', 'm', 'at'].map(fieldPath => ({ fieldPath }));
@@ -8635,6 +8636,25 @@ function openBackup(mode) {
 var G_CLIENT = '880489407682-53mqjekftvu4brc7k2ecn6ig13579mim.apps.googleusercontent.com';
 var SITE = 'https://zkizofrenhico.github.io/driftloop/';
 var ON_SITE = location.hostname === 'zkizofrenhico.github.io';
+function googleAccessState() {
+  const connected = cloudOn();
+  const name = connected ? (String(fbAuth.gname || '').trim() || String(fbAuth.email || '').split('@')[0].trim() || LX('Cuenta conectada','Connected account')) : '';
+  return {connected, name};
+}
+function refreshGoogleAccess() {
+  const {connected, name} = googleAccessState();
+  const logo = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.35-3.91H24v7.4h11a9.4 9.4 0 0 1-4.08 6.16v5.12h6.61c3.86-3.56 6.08-8.8 6.08-14.77z"/><path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.77l-6.61-5.12c-1.83 1.23-4.17 1.96-6.9 1.96-5.32 0-9.83-3.59-11.44-8.42H5.74v5.28A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.56 27.65a12 12 0 0 1 0-7.3v-5.28H5.74a20 20 0 0 0 0 17.86z"/><path fill="#EA4335" d="M24 11.93c3 0 5.69 1.03 7.81 3.05l5.85-5.85C34.12 5.84 29.5 4 24 4A20 20 0 0 0 5.74 15.07l6.82 5.28C14.17 15.52 18.68 11.93 24 11.93z"/></svg>`;
+  document.querySelectorAll('[data-google-access]').forEach(b => {
+    const label = connected ? name : LX('Iniciar sesión con Google','Sign in with Google');
+    const key = JSON.stringify([connected,label]);
+    if (b.dataset.googleState === key) return;
+    b.dataset.googleState = key;
+    b.classList.toggle('connected',connected);
+    b.title = label; b.setAttribute('aria-label',label);
+    b.innerHTML = connected ? '<span class="googleDot" aria-hidden="true"></span><span class="googleName"></span>' : logo + (b.dataset.googleAccess === 'settings' ? '<span class="googleName"></span>' : '');
+    const text = b.querySelector('.googleName'); if (text) text.textContent = label;
+  });
+}
 function cloudOn() { try { return !!(fbAuth && fbAuth.google); } catch(e) { return false; } }
 var CLOUD = { busy: false, last: 0, timer: null, err: '' };
 try { CLOUD.sync = JSON.parse(localStorage.getItem('driftloop2test_cloudsync')) || { at: 0, localAt: 0 }; } catch(e) { CLOUD.sync = { at: 0, localAt: 0 }; }
@@ -8674,6 +8694,9 @@ function cloudApply(raw) {
   for (const k in p.data) if (!/^driftloop2test_(ql\d?|fxl\d?)$/.test(k)) localStorage.setItem(k, p.data[k]);   // calidad aprendida: de cada celular
   for (const k in p.ghosts || {}) { const g = p.ghosts[k]; localStorage.setItem('driftloop2test_ghost_' + k, JSON.stringify({ t: g.t, model: g.model, L: g.L, d: decodeGhostData(g.e), half: 1 })); }
 }
+// La 2.0 guarda en el mismo documento que la versión 1 pero en campos propios (d2, at2...): no pisa la partida de la versión 1.
+const SAVE2_MASK = ['d2', 'at2', 'lvl2', 'money2', 'dev2'].map(f => 'updateMask.fieldPaths=' + f).join('&');
+function save2Of(d) { const o = d ? fsDec(d) : null; return o && o.d2 ? { data: o.d2, at: +o.at2 || 0, lvl: o.lvl2, money: o.money2, dev: o.dev2 } : null; }
 async function cloudPush() {
   if (!cloudOn() || CLOUD.busy) return;
   CLOUD.busy = true;
@@ -8686,7 +8709,7 @@ async function cloudPush() {
     const at = Date.now();
     const data = cloudPayload();
     localAt = prof.savedAt || 0;
-    await fsReq('PATCH', `/saves/${uid}`, fsEnc({ data, at, lvl: prof.lvl || 1, money: Math.round(prof.money || 0), dev: NATIVE ? 'app' : 'web' }));
+    await fsReq('PATCH', `/saves/${uid}?` + SAVE2_MASK, fsEnc({ d2: data, at2: at, lvl2: prof.lvl || 1, money2: Math.round(prof.money || 0), dev2: NATIVE ? 'app' : 'web' }));
     if (!cloudOn() || fbAuth.uid !== uid) return;
     CLOUD.sync = { at, localAt }; cloudSyncSave(); CLOUD.last = at; CLOUD.err = ''; uploaded = true;
   } catch(e) { CLOUD.err = 'No se pudo guardar en la nube'; }
@@ -8701,8 +8724,8 @@ async function cloudPull(fromLogin) {
   if (!cloudOn()) return;
   let d;
   try { d = await fsReq('GET', `/saves/${fbAuth.uid}`); } catch(e) { CLOUD.err = 'Sin conexión con la nube'; return; }
-  if (!d) { await cloudPush(); return; }
-  const c = fsDec(d); CLOUD.last = c.at;
+  const c = save2Of(d);
+  if (!c) { await cloudPush(); return; } CLOUD.last = c.at;
   if (c.at <= CLOUD.sync.at) { if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // la nube no tiene nada nuevo
   let mine = null; try { const pd = JSON.parse(c.data); if (pd.did && pd.did === DEV_ID) mine = pd; } catch(e) {}
   if (mine) { CLOUD.sync = { at: c.at, localAt: mine.la || 0 }; cloudSyncSave(); if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // es la que subió este mismo celular: no hay nada que preguntar
@@ -8726,7 +8749,7 @@ function cloudAsk(c) {
 }
 // ---- iniciar sesión ----
 function googleLogin() {
-  popup(EN ? "Offline test build" : "Versión experimental sin conexión", "#ffd23f"); return;
+  if (!NATIVE && !ON_SITE) { popup(EN ? "Offline test build" : "Versión experimental sin conexión", "#ffd23f"); return; }
   if (NATIVE) {                        // en la app, Google no deja iniciar sesión dentro del juego: se abre Chrome
     const go = link => { const u = SITE + 'login.html?app=1' + (link ? '&link=' + encodeURIComponent(link) : '') + '&lang=' + LANG; const B = NP('Browser'); B ? B.open({ url: u }).catch(() => window.open(u, '_blank')) : window.open(u, '_blank'); };
     fbToken().then(go).catch(() => go(''));
@@ -8789,7 +8812,7 @@ async function deleteAccountData() {
     .then(r => { if (!r.ok && r.status !== 404) { const e = new Error('del ' + r.status); e.status = r.status; e.what = path.split('/')[1]; throw e; } });
   const del = path => del1(path).catch(e => e.status === 403 ? Promise.reject(e) : new Promise(r => setTimeout(r, 600)).then(() => del1(path)));   // un reintento si falla la red
   const paths = [];
-  for (const L of [LG_WORLD].concat(prof.leagues || [])) for (const k of TRACK_KEYS) { paths.push(`/leagues/${L.code}/times/${uid}_${k}`); if (RK_RESET[k]) paths.push(`/leagues/${L.code}/times/${uid}_${rkT(k)}`); }
+  for (const L of [LG_WORLD].concat(prof.leagues || [])) for (const k of TRACK_KEYS) { paths.push(`/leagues/${L.code}/times/${uid}_${k}`); if (RK_RESET[k]) paths.push(`/leagues/${L.code}/times/${uid}_${k}_v2`); paths.push(`/leagues/${L.code}/times/${uid}_${rkT(k)}`); }
   for (let i = 0; i < paths.length; i += 6) await Promise.all(paths.slice(i, i + 6).map(del));   // de a 6, para no saturar la conexión
   await del(`/saves/${uid}`);
   let gone = false;
@@ -9210,6 +9233,21 @@ scheduleMainFrame();
 #xp .resultPage .trophy{animation:none;filter:none;background:radial-gradient(ellipse at center,#3b3224,#171c24 72%);border:1px solid #5e5137;border-radius:12px;padding:12px}#xp .resultPage .trophy svg{filter:none;max-height:130px}
 #xp .resultPage+.bar button{min-width:0;white-space:normal;line-height:1.05;font-size:clamp(13px,4vw,20px);box-shadow:none}#xp .resultPage+.bar .gold{background:#e8c361;color:#111}
 @media(prefers-reduced-motion:reduce){#res .in{animation:none;opacity:1;transform:none}}
+</style>
+<style>
+#menu .top{flex-wrap:wrap;gap:5px;padding-left:10px;padding-right:10px}
+#menu .topright{flex:1 1 auto;justify-content:flex-end;gap:4px;min-width:0;flex-wrap:wrap}
+#menu .top .pill{padding:4px 7px;font-size:15px}
+#menu .top .gear{flex:0 0 40px}
+#menu .googleAccess,#pause #pAccount .googleAccess{display:flex;align-items:center;justify-content:center;gap:5px;background:#202630;border:1px solid #39414d;border-radius:8px;color:#fff;min-width:0;box-sizing:border-box}
+#menu .googleAccess{height:40px;flex:0 1 auto;max-width:112px;min-width:40px;padding:0 7px;font-size:13px;font-weight:800}
+.googleAccess svg{width:24px;height:24px;flex:none;background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}
+.googleAccess .googleDot{width:7px;height:7px;background:#48c58b;border-radius:50%;flex:none}
+.googleAccess .googleName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .googleAccess.connected,#pause #pAccount .googleAccess.connected{border-color:#43876a}
+#pause #pAccount .googleAccess{width:100%;min-height:44px;padding:9px 12px;font-style:normal;font-size:17px;justify-content:center}
+#pause #pAccount .googleAccess:not(.connected){background:#fff;color:#202124;border-color:#dadce0}
+@media(max-width:360px){#menu .googleAccess{max-width:82px}#menu .top .pill{padding:3px 5px;font-size:14px}}
 </style>
 </body>
 </html>
