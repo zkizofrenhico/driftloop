@@ -8645,13 +8645,14 @@ function refreshGoogleAccess() {
   const {connected, name} = googleAccessState();
   const logo = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.35-3.91H24v7.4h11a9.4 9.4 0 0 1-4.08 6.16v5.12h6.61c3.86-3.56 6.08-8.8 6.08-14.77z"/><path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.77l-6.61-5.12c-1.83 1.23-4.17 1.96-6.9 1.96-5.32 0-9.83-3.59-11.44-8.42H5.74v5.28A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.56 27.65a12 12 0 0 1 0-7.3v-5.28H5.74a20 20 0 0 0 0 17.86z"/><path fill="#EA4335" d="M24 11.93c3 0 5.69 1.03 7.81 3.05l5.85-5.85C34.12 5.84 29.5 4 24 4A20 20 0 0 0 5.74 15.07l6.82 5.28C14.17 15.52 18.68 11.93 24 11.93z"/></svg>`;
   document.querySelectorAll('[data-google-access]').forEach(b => {
-    const label = connected ? name : LX('Iniciar sesión con Google','Sign in with Google');
+    const label = connected ? (b.dataset.googleAccess === 'settings' ? name : name.split(/\s+/)[0]) : LX('Iniciar sesión con Google','Sign in with Google');
     const key = JSON.stringify([connected,label]);
     if (b.dataset.googleState === key) return;
     b.dataset.googleState = key;
     b.classList.toggle('connected',connected);
     b.title = label; b.setAttribute('aria-label',label);
-    b.innerHTML = connected ? '<span class="googleDot" aria-hidden="true"></span><span class="googleName"></span>' : logo + (b.dataset.googleAccess === 'settings' ? '<span class="googleName"></span>' : '');
+    // en el menú, conectado = el logo de Google con un punto verde (el nombre completo está en Opciones); así la barra de arriba entra en una fila
+    b.innerHTML = b.dataset.googleAccess === 'settings' ? (connected ? '<span class="googleDot" aria-hidden="true"></span><span class="googleName"></span>' : logo + '<span class="googleName"></span>') : logo + (connected ? '<span class="googleDot onLogo" aria-hidden="true"></span>' : '');
     const text = b.querySelector('.googleName'); if (text) text.textContent = label;
   });
 }
@@ -9247,7 +9248,11 @@ scheduleMainFrame();
 #menu .googleAccess.connected,#pause #pAccount .googleAccess.connected{border-color:#43876a}
 #pause #pAccount .googleAccess{width:100%;min-height:44px;padding:9px 12px;font-style:normal;font-size:17px;justify-content:center}
 #pause #pAccount .googleAccess:not(.connected){background:#fff;color:#202124;border-color:#dadce0}
-@media(max-width:360px){#menu .googleAccess{max-width:82px}#menu .top .pill{padding:3px 5px;font-size:14px}}
+#menu .top{flex-wrap:nowrap}#menu .topright{flex-wrap:nowrap;flex:0 1 auto}
+#menu .top .pill.lvl{flex:0 1 auto;min-width:0;overflow:hidden}
+#menu .googleAccess{position:relative;width:40px;padding:0;flex:0 0 40px}#menu .googleAccess .googleDot.onLogo{position:absolute;right:3px;bottom:3px;width:11px;height:11px;border:2px solid #202630}#menu .top .pill{white-space:nowrap}
+@media(max-width:420px){#menu .top .pill.lvl small:first-child{display:none}#menu .top .pill.lvl span{width:34px}}
+@media(max-width:360px){#menu .top .pill{padding:3px 5px;font-size:14px}}
 </style>
 </body>
 </html>
