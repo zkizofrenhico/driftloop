@@ -694,7 +694,7 @@ const dl2Ratios = {};
 // Para que vuelvan a exigir como antes sin acortarlas, el agarre en curva baja según cuánto se agrandó cada pista.
 let trkGripKey = '', trkGripV = 1;
 function trkGrip() {
-  if (trkGripKey !== TRACK_KEY) { trkGripKey = TRACK_KEY; const f = DL2_STRETCH[TRACK_KEY]; trkGripV = f ? Math.pow(Math.sqrt(f[0]*f[1]), -0.25) : 1;   // suave: con más reducción el auto derrapaba demasiado }
+  if (trkGripKey !== TRACK_KEY) { trkGripKey = TRACK_KEY; const f = DL2_STRETCH[TRACK_KEY]; trkGripV = f ? Math.pow(Math.sqrt(f[0]*f[1]), -0.25) : 1; /* suave: con más reducción el auto derrapaba demasiado */ }
   return trkGripV;
 }
 function dl2LengthRatio(key) {
