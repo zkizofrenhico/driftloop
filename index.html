@@ -6021,16 +6021,16 @@ function openCareerPanel() {
   const bosses=CUP_KEYS.filter(bossEarned).length;
   const rank=bosses===CUP_KEYS.length?'LEYENDA':bosses>=5?'ÉLITE':bosses>=3?'PRO':bosses>=1?'CONTENDIENTE':'NOVATO';
   const g=pilotGoal();
-  const rows=CUP_KEYS.map(k=>{const b=bossFor(k);return `<div class="ch${bossEarned(k)?' done':''}"><div class="ico">${bossEarned(k)?'★':'🏁'}</div><div class="i">${T(CUPS[k].name)}<small>${b?b.name:''} · ${bossEarned(k)?LX('Derrotado','Defeated'):LX('Pendiente','Pending')}</small></div><div class="pay">${prof.cups[k]?'P'+prof.cups[k]:'—'}</div></div>`;}).join('');
+  const rows=CUP_KEYS.map(k=>{const b=bossFor(k);return `<div class="ch${bossEarned(k)?' done':''}"><div class="ico">${bossEarned(k)?'★':'🏁'}</div><div class="i">${T(CUPS[k].name)}<small>${bossEarned(k)?LX('Campeón','Champion'):LX('Pendiente','Pending')}</small></div><div class="pay">${prof.cups[k]?'P'+prof.cups[k]:'—'}</div></div>`;}).join('');
   const duels=ROSTER.map(r=>{const d=(prof.dlHeadToHead||{})[r.name]||{};return `<div class="ch"><div class="i">${r.name}</div><div class="pay">${Number(d.wins)||0} V / ${Number(d.losses)||0} D</div></div>`;}).join('');
-  showPanel(`<div class="wrap progressPage"><h2>${LX('CARRERA <span>PRO</span>','PRO <span>CAREER</span>')}</h2><div class="sub">${LX('Tu camino hacia la cima','Your road to the top')}</div><div class="sec">${T(rank)} · ${LX('NIVEL','LEVEL')} ${level}</div>${xpHTML({n:0,ups:[]})}<div class="progressStats"><div><small>CARRERAS</small><b>${races}</b></div><div><small>VICTORIAS</small><b>${wins}</b></div><div><small>${LX("JEFES","BOSSES")}</small><b>${bosses}/${CUP_KEYS.length}</b></div></div><div class="sec">${LX('JEFES DERROTADOS','BOSSES DEFEATED')} ${bosses}/${CUP_KEYS.length}</div>${rows}<div class="sec">${LX('DUELOS','DUELS')}</div>${duels}</div><div class="bar"><button class="s" data-a="back">${LX('VOLVER','BACK')}</button><button class="go" data-a="next">${g?g.title:LX('COPAS','CUPS')} ▶</button></div>`);
+  showPanel(`<div class="wrap progressPage"><h2>${LX('CARRERA <span>PRO</span>','PRO <span>CAREER</span>')}</h2><div class="sub">${LX('Tu camino hacia la cima','Your road to the top')}</div><div class="sec">${T(rank)} · ${LX('NIVEL','LEVEL')} ${level}</div>${xpHTML({n:0,ups:[]})}<div class="progressStats"><div><small>CARRERAS</small><b>${races}</b></div><div><small>VICTORIAS</small><b>${wins}</b></div><div><small>${LX("COPAS","CUPS")}</small><b>${bosses}/${CUP_KEYS.length}</b></div></div><div class="sec">${LX('COPAS GANADAS','CUPS WON')} ${bosses}/${CUP_KEYS.length}</div>${rows}<div class="sec">${LX('DUELOS','DUELS')}</div>${duels}</div><div class="bar"><button class="s" data-a="back">${LX('VOLVER','BACK')}</button><button class="go" data-a="next">${g?g.title:LX('COPAS','CUPS')} ▶</button></div>`);
   xEl.querySelector('[data-a="back"]').onclick=()=>openPilotHub();
   xEl.querySelector('[data-a="next"]').onclick=()=>{if(g){hidePanel();pilotGoalGo();}else openCupsPanel();};
 }
 function openMorePanel() {
   const lv = prof.lvl || 1, it = [];
   const add = (lvl, ico, t, sub, fn) => it.push({ lvl, ico, t, sub, fn });
-  add(1, '🏆', LX('CAMPEONATOS','CHAMPIONSHIPS'), LX('Copas y finales','Cups and finals'), () => openChampPanel());
+  add(1, '🏆', LX('CAMPEONATOS','CHAMPIONSHIPS'), LX('Copas por puntos','Points cups'), () => openChampPanel());
   add(1, '🏁', LX('CARRERA LIBRE','FREE RACE'), LX('Elegí tu circuito y clima en Inicio','Choose track and weather in Home'), () => hidePanel());
   add(3, '🏁', LX('EVENTOS Y LICENCIAS', 'EVENTS & LICENSES'), LX('Carreras que piden un vehículo distinto', 'Races that need a different vehicle'), () => openReqPanel());
   add(3, '🌟', LX('EVENTO DE LA SEMANA', 'EVENT OF THE WEEK'), (() => { try { const w = weekInfo(); return w.mod.name + ' · ' + TRACKS[w.track].name; } catch(e) { return ''; } })(), () => { hidePanel(); eventGo(); });
@@ -6121,10 +6121,14 @@ const CUPS = {
               races: [{ track: 'blanco', wx: 'cambia' }, { track: 'abismo', wx: 'noche' }, { track: 'perfecta', wx: 'tormenta' }, { track: 'laberfinal', wx: 'cambia' }, { track: 'granfinal', wx: 'noche' }] }
 };
 const CUP_KEYS = Object.keys(CUPS);
+// Sin final contra el jefe: cada copa termina una carrera antes (la última era la final)
+for (const k of CUP_KEYS) if (CUPS[k].races.length > 1) CUPS[k].races.pop();
+// si alguien había quedado parado en la final que ya no existe, corre la última que queda
+try { const ch = prof.champ; if (ch && CUPS[ch.cup] && Number.isInteger(ch.round) && ch.round > CUPS[ch.cup].races.length - 1) ch.round = CUPS[ch.cup].races.length - 1; } catch(e) {}
 // Final boss: secondary challenge within the existing six-car final.
 const CUP_BOSS = Object.freeze({bronce:'VOLT',plata:'ATLAS',oro:'VIPER',diamante:'REX',rubi:'FALCON',esmeralda:'VIPER',obsidiana:'VOLT',leyenda:'FALCON'});
-function bossFor(k) { return ROSTER.find(r=>r.name===CUP_BOSS[k]); }
-function bossEarned(k) { return !!(prof.dlBoss && prof.dlBoss[k]===CUP_BOSS[k]); }
+function bossFor(k) { return null; }   // ya no hay jefe de la final
+function bossEarned(k) { return !!(prof.cups && prof.cups[k] === 1); }   // la carrera pro ahora cuenta copas ganadas
 function bossActive() { const ch=prof.champ; return champRace && ch && CUPS[ch.cup] && ch.round===CUPS[ch.cup].races.length-1 ? bossFor(ch.cup) : null; }
 function bossOutcome(k, ranking, pos) { const b=bossFor(k), rival=b && ranking.find(c=>!c.isPlayer && c.name===b.name); return rival && Number.isInteger(rival.pos) && rival.pos>0 && Number.isInteger(pos) && pos>0 ? {name:b.name,win:pos<rival.pos,pos:rival.pos,fresh:pos<rival.pos&&!bossEarned(k)} : null; }
 function bossCard(k) { const b=bossFor(k); if(!b)return ''; return `<div style="margin:8px 0;padding:10px 12px;border:1px solid #ad883c;border-radius:8px;background:rgba(255,210,63,.08)"><b style="color:#ffd23f;font-size:19px">${EN?'FINAL BOSS':'JEFE DE LA FINAL'} · ${b.name}</b><div style="font-size:14px;color:#dce0e6">${T(b.desc)}</div><div style="font-size:14px;color:#ffd23f">${bossEarned(k)?(EN?'✓ BOSS BADGE EARNED':'✓ INSIGNIA CONSEGUIDA'):(EN?'Finish ahead of this rival in the final to earn an exclusive badge.':'Terminá por delante de este rival en la final y ganá una insignia exclusiva.')}</div></div>`; }
