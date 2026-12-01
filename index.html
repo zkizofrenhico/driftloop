@@ -105,6 +105,16 @@
 #xp.dl-enter,#menu.dl-enter{animation:dlPanelIn .16s ease-out both}
 @media(prefers-reduced-motion:reduce){#ld{transition:none}#ld i span{animation:none;width:100%}#xp.dl-enter,#menu.dl-enter{animation:none}}
 </style>
+<script>
+// Al cambiar de circuito el juego recarga la página. Si la recarga llega antes de que el celular termine de guardar,
+// se perdía lo último (la copa no avanzaba, monedas de esa carrera). Antes de recargar se deja una copia en window.name
+// (sobrevive a la recarga) y acá se recupera si lo guardado quedó atrás.
+try { if (typeof window.name === 'string' && window.name.indexOf('DLBK:') === 0) { const bk = JSON.parse(window.name.slice(5)); window.name = '';
+  for (const k in bk.l || {}) { const v = bk.l[k], cur = localStorage.getItem(k);
+    if (k === 'driftloop2test_profile') { let a = 0, b = 0; try { a = (JSON.parse(cur || '{}').savedAt) || 0; } catch(e) {} try { b = (JSON.parse(v).savedAt) || 0; } catch(e) {} if (!cur || b > a) localStorage.setItem(k, v); }
+    else if (cur === null) localStorage.setItem(k, v); }
+  for (const k in bk.s || {}) if (sessionStorage.getItem(k) === null) sessionStorage.setItem(k, bk.s[k]); } } catch(e) { try { window.name = ''; } catch(_) {} }
+</script>
 <script>try { const n = sessionStorage.getItem('driftloop2test_ld'); if (/^en/i.test(navigator.language) && !/"lang":"es"/.test(localStorage.getItem('driftloop2test_profile') || '') || /"lang":"en"/.test(localStorage.getItem('driftloop2test_profile') || '')) document.getElementById('ldT').textContent = 'LOADING'; if (n) { document.getElementById('ldN').textContent = n; document.getElementById('ld').style.display = 'flex'; } } catch(e) {}</script>
 <canvas id="c"></canvas>
 <script>
@@ -9020,7 +9030,14 @@ function reloadTo(trackKey) {
   let n = '';
   try { const k = trackKey || (location.hash || '').slice(1); n = TRACKS[k] ? TRACKS[k].name : ''; sessionStorage.setItem('driftloop2test_ld', n || ' '); } catch(e) {}
   try { const ld = document.getElementById('ld'); document.getElementById('ldN').textContent = n; ld.style.opacity = 1; ld.style.display = 'flex'; } catch(e) {}
-  setTimeout(() => location.reload(), 30);
+  try {   // copia de lo importante para la recarga (ver arriba)
+    try { saveProf(); } catch(e) {}
+    const bk = { l: {}, s: {} };
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^driftloop2test_(profile|track|[a-z]+go)$/.test(k)) bk.l[k] = localStorage.getItem(k); }
+    for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && /^driftloop2test_/.test(k)) bk.s[k] = sessionStorage.getItem(k); }
+    window.name = 'DLBK:' + JSON.stringify(bk);
+  } catch(e) {}
+  setTimeout(() => location.reload(), 250);
 }
 function hideLoad() {
   try { sessionStorage.removeItem('driftloop2test_ld'); } catch(e) {}
