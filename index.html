@@ -112,6 +112,7 @@
 try { if (typeof window.name === 'string' && window.name.indexOf('DLBK:') === 0) { const bk = JSON.parse(window.name.slice(5)); window.name = '';
   for (const k in bk.l || {}) { const v = bk.l[k], cur = localStorage.getItem(k);
     if (k === 'driftloop2test_profile') { let a = 0, b = 0; try { a = (JSON.parse(cur || '{}').savedAt) || 0; } catch(e) {} try { b = (JSON.parse(v).savedAt) || 0; } catch(e) {} if (!cur || b > a) localStorage.setItem(k, v); }
+    else if (k === 'driftloop2test_cuplog') { if (!cur || v.length > cur.length) localStorage.setItem(k, v); }
     else if (cur === null) localStorage.setItem(k, v); }
   for (const k in bk.s || {}) if (sessionStorage.getItem(k) === null) sessionStorage.setItem(k, bk.s[k]); } } catch(e) { try { window.name = ''; } catch(_) {} }
 </script>
@@ -9054,7 +9055,7 @@ function reloadTo(trackKey) {
   try {   // copia de lo importante para la recarga (ver arriba)
     try { saveProf(); } catch(e) {}
     const bk = { l: {}, s: {} };
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^driftloop2test_(profile|track|[a-z]+go)$/.test(k)) bk.l[k] = localStorage.getItem(k); }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^driftloop2test_(profile|track|cuplog|[a-z]+go)$/.test(k)) bk.l[k] = localStorage.getItem(k); }
     for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && /^driftloop2test_/.test(k)) bk.s[k] = sessionStorage.getItem(k); }
     window.name = 'DLBK:' + JSON.stringify(bk);
   } catch(e) {}
