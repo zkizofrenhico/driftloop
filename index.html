@@ -1971,6 +1971,7 @@ function diagTick(raw, rms) {
   const sec = (now - d.t0)/1000;
   diagEl.textContent = `img/s ${(d.n/sec).toFixed(0)}  peor ${d.mx.toFixed(0)}ms  lentas ${d.slow}\ndibujo ${(d.rt/d.n).toFixed(1)}ms  auto ${((d.ht||0)/d.n).toFixed(1)}ms  bloque ${bakeMs.toFixed(0)}ms\ncalidad ${QUAL}${LOCK30 ? ' 30fijo' : ''}  efectos ${FXL}  res ${DPR.toFixed(2)}\nlienzo ${cv.width}x${cv.height}  bloques ${tiles.size}/${tileCap()}  nit ${TSC}\nmem ${(TILE_MEM/1048576)|0}MB  ${state}  ${(WX && WX.name) || ''}\nv${APP_VER || 'web'}  ${navigator.deviceMemory || '?'}GB ${navigator.hardwareConcurrency || '?'}núcleos  ${devicePixelRatio}x  ${innerWidth}x${innerHeight}`;
   if (benchRes) diagEl.textContent += '\n— prueba (' + state + ') —\n' + benchRes;
+  try { const cl = JSON.parse(localStorage.getItem('driftloop2test_cuplog') || '[]'); if (cl.length) diagEl.textContent += '\n— copa' + (prof.champ ? ' ' + prof.champ.cup + ' ' + (prof.champ.round + 1) : '') + (champRace ? ' (en carrera)' : '') + ' —\n' + cl.slice(-8).join('\n'); } catch(e) {}
   diagD = { n: 0, ft: 0, rt: 0, mx: 0, slow: 0, t0: now };
 }
 function processBake(budgetMs) {
@@ -3364,7 +3365,7 @@ function makeCar(isPlayer) {
     // y el motor de JavaScript no tiene que rehacer el código rápido ni crear basura en cada cuadro (eso daba tirones)
     loose: 0, mass: 1, moto: false, low: false, mistakeP: 0.12, x: 0.5, y: 0.5, h: 0.5, vx: 0.5, vy: 0.5, r: 0.5, steer: 0.5, axL: 0.5, idx: 0, sPrev: 0.5,
     spr: null, num: 0, bonus: 0, earn: 0, st: null, trafficFront: null, rb: 0.5, puddle: false, surf: null, lastFyR: 0.5, vp: 0.5, vr: 0.5, dmg: 0, dents: null,
-    dlDamage: null, broken: null, stallT: 0.5, boostT: 0.5, popFx: 0.5, lean: 0.5, wobT: 0.5, airT: 0, airDur: 0, height: 0, splashT: 0 };
+    dlDamage: null, broken: null, stallT: 0.5, boostT: 0.5, popFx: 0.5, lean: 0.5, wobT: 0.5, airT: 0, airDur: 0, height: 0, splashT: 0, champDone: false };
   c.x = c.y = c.h = c.vx = c.vy = c.r = c.steer = c.axL = c.sPrev = c.rb = c.lastFyR = c.vp = c.vr = c.stallT = c.boostT = c.popFx = c.lean = c.wobT = 0;
   return c;
 }
@@ -3954,6 +3955,7 @@ function playerFinished() {
   if (driftMode) { drFinish(); return; }
   if (!rec.bestLap || player.lastLap < rec.bestLap) { rec.bestLap = player.lastLap; newLapRec = true; }
   updateRanking();
+  try { champProgress(); } catch(e) { champLog('ERROR copa: ' + (e && e.message)); }
   state = 'finish'; stateT = 0; slowT = 1.5;
   banner(player.pos === 1 ? '¡GANASTE!' : 'META', player.st && player.st.startPos - player.pos >= 3 && !tut && !duoMode && !elimMode && !eventMode && !reqMode && !licMode ? (EN?'EPIC COMEBACK':'¡REMONTADA ÉPICA!') + ' · P' + player.pos : player.pos === 1 ? 'PRIMER PUESTO' : player.pos + '° PUESTO', player.pos === 1 ? 'rgba(220,160,0,.95)' : 'rgba(40,44,54,.95)', true);
   if (player.pos <= 3) throwConfetti(player.pos === 1);
@@ -3963,7 +3965,7 @@ function playerFinished() {
   // premio en plata: puesto + extras por drifts/curvas perfectas + récord de vuelta
   const PRIZES = [1500, 1000, 750, 550, 400, 300, 250, 200, 150, 120, 100, 80];
   // más vueltas y circuitos de copas más altas pagan más
-  const lapF = Math.max(0.7, Math.min(2.6, LAPS/3)), tierF = 1 + Math.max(0, CUP_KEYS.indexOf(champRace && prof.champ ? prof.champ.cup : trackCup(TRACK_KEY)))*0.3;
+  const lapF = Math.max(0.7, Math.min(2.6, LAPS/3)), tierF = 1 + Math.max(0, CUP_KEYS.indexOf(player.champInfo ? player.champInfo.cup : champRace && prof.champ ? prof.champ.cup : trackCup(TRACK_KEY)))*0.3;
   // más rivales y más dificultad pagan más (antes Fácil con 3 rivales pagaba igual que Difícil con 7)
   const fieldF = tut ? 1 : Math.max(0.8, Math.min(1.2, 0.4 + cars.length*0.1)), diffF = tut || champRace ? 1 : SET.diff === 'facil' ? 0.85 : SET.diff === 'dificil' ? 1.2 : SET.diff === 'experto' ? 1.4 : 1;
   const placeP = Math.round(PRIZES[Math.min(PRIZES.length - 1, player.pos - 1)]*lapF*tierF*fieldF*diffF/10)*10;
@@ -5980,7 +5982,7 @@ function resRender() {
     ${rpAvailable() ? `<div class="rpb${a(0.38)}"><button data-a="rp">🎬 REPETICIÓN</button><button data-a="clip">📲 GUARDAR CLIP</button></div>` : ''}
     <div class="bt${a(0.4)}">${player.champInfo
       ? (player.champInfo.last ? '<button class="go gold" data-a="final">VER RESULTADO 🏆</button>' : '<button class="go" data-a="next">SIGUIENTE ▶</button>') + '<button class="s" data-a="menu">MENÚ</button>'
-      : (!player.comeback && !player.headToHead && !eventMode && !reqMode && guideCup() ? `<button class="go cupb" data-a="cup"><span>${guideCup().on ? (EN ? 'NEXT RACE' : 'SIGUIENTE') : cupLabel(guideCup())} ▶</span></button><button class="s" data-a="again">REVANCHA</button><button class="s" data-a="menu">MENÚ</button>`
+      : (!player.comeback && !player.headToHead && !eventMode && !reqMode && guideCup() ? `<button class="go cupb" data-a="cup"><span>${guideCup().on ? (EN ? 'CUP ' : 'COPA ') + CUPS[guideCup().k].name + ' · ' + (guideCup().round + 1) + '/' + CUPS[guideCup().k].races.length : cupLabel(guideCup())} ▶</span></button><button class="s" data-a="again">REVANCHA</button><button class="s" data-a="menu">MENÚ</button>`
         : '<button class="go" data-a="again">REVANCHA ▶</button><button class="s" data-a="gar">GARAJE</button><button class="s" data-a="menu">MENÚ</button>')}</div>`;
   resPodium();
   if (player.xpGain && player.xpGain.ups.length && !player.xpGain.shown) { player.xpGain.shown = true; const ups = player.xpGain.ups; setTimeout(() => { if (resShown) showLevelUp(ups); }, 1700); }
@@ -6214,6 +6216,8 @@ function resetChampRace() {
   fixRivalColors();
   updateRanking();
 }
+// registro de la copa (se ve en el diagnóstico: 5 toques en el logo)
+function champLog(t) { try { const a = JSON.parse(localStorage.getItem('driftloop2test_cuplog') || '[]'); const d = new Date(); a.push(('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) + ' ' + t); localStorage.setItem('driftloop2test_cuplog', JSON.stringify(a.slice(-30))); } catch(e) {} }
 function currentChampRound() {
   const ch=prof.champ, cup=ch && CUPS[ch.cup];
   if (!cup || !Number.isInteger(ch.round) || ch.round<0 || ch.round>=cup.races.length) return null;
@@ -6229,8 +6233,10 @@ function champGo() {
     try { localStorage.setItem('driftloop2test_track',r.track); localStorage.setItem('driftloop2test_champgo','1'); } catch(e) {}
     try { sessionStorage.setItem('driftloop2test_champgo','1'); } catch(e) {}
     reloading=true; hidePanel(); try { hideRes(); } catch(e) {}
+    champLog('cambio de pista → ' + r.track + ' (' + prof.champ.cup + ' ' + (prof.champ.round + 1) + ')');
     try { location.hash=r.track; } catch(e) {} reloadTo(); return;
   }
+  champLog('largando ' + prof.champ.cup + ' ' + (prof.champ.round + 1) + ' en ' + TRACK_KEY);
   startChampRace();
 }
 function startChampRace() {
@@ -6242,10 +6248,10 @@ function startChampRace() {
   hidePanel(); try { hideRes(); } catch(e) {}
   resetRace(); startCountdown();
 }
-function endChampRace() { if (champRace) { champRace = false; applyWeather(prof.weather || 'dia'); } }
+function endChampRace() { if (champRace) { if (state === 'race' || state === 'countdown') champLog('copa cortada en ' + state + ': ' + String((new Error()).stack || '').split('\n').slice(2, 4).map(x => x.trim().replace(/^at /, '').replace(/\(.*\)/, '')).join(' < ')); champRace = false; applyWeather(prof.weather || 'dia'); } }
 function startChampionship(k) {
   k = CUPS[k] ? k : 'bronce';
-  prof.champ = { cup: k, round: 0, pts: {}, log: [] }; CHAMP = CUPS[k].races; saveProf(); champGo();
+  prof.champ = { cup: k, round: 0, pts: {}, log: [] }; prof.champAt = Date.now(); CHAMP = CUPS[k].races; saveProf(); champLog('empieza copa ' + k); champGo();
 }
 
 /* ---------- estadísticas de la carrera ---------- */
@@ -6475,12 +6481,13 @@ function troDetail(t) {
 #xp .trobtn div{flex:1} #xp .trobtn b{display:block;font-size:19px;font-style:italic;font-weight:800} #xp .trobtn small{color:#ffe9a6;font-size:13px;font-weight:700}`; document.head.appendChild(st); })();
 
 /* ---------- se llama al cruzar la meta ---------- */
-function afterRace() {
-  const s = player.st || newRaceStats();
-  Object.assign(s, { pos: player.pos, n: cars.length, track: TRACK_KEY, wx: WX_KEY, dmg: player.dmg || 0 });
-  prof.stats.races++; prof.stats.tracks[TRACK_KEY] = true; if (s.perfectStart) prof.stats.perfectStarts++;
-  player.champInfo = null;
-  if (champRace && prof.champ) {
+// Puntos y avance de la copa. Se llama apenas el jugador cruza la meta (antes que premios, sonidos, etc.)
+// y otra vez desde afterRace por las dudas: solo cuenta una vez por carrera.
+function champProgress() {
+  if (!player || player.champDone) return;
+  player.champDone = true; player.champInfo = null;
+  if (!(champRace && prof.champ)) { if (prof.champ) champLog('meta sin copa activa · pista ' + TRACK_KEY + ' · copa ' + prof.champ.cup + ' ' + (prof.champ.round + 1)); return; }
+  currentChampRound();
     const ch = prof.champ;
     for (const c of order) { const nm = c.isPlayer ? 'VOS' : c.name; ch.pts[nm] = (ch.pts[nm] || 0) + (POINTS[c.pos - 1] || 0); }
     ch.log.push({ track: TRACK_KEY, pos: player.pos });
@@ -6497,8 +6504,14 @@ function afterRace() {
       if (myPos === 1) prof.stats.champs++;
       prof.champ = null;
     } else ch.round++;
-    saveProf();
-  }
+    prof.champAt = Date.now(); saveProf();
+    champLog('meta P' + player.pos + ' · ' + ch.cup + ' · ' + (last ? 'copa terminada' : 'pasa a carrera ' + (ch.round + 1)));
+}
+function afterRace() {
+  const s = player.st || newRaceStats();
+  Object.assign(s, { pos: player.pos, n: cars.length, track: TRACK_KEY, wx: WX_KEY, dmg: player.dmg || 0 });
+  prof.stats.races++; prof.stats.tracks[TRACK_KEY] = true; if (s.perfectStart) prof.stats.perfectStarts++;
+  try { champProgress(); } catch(e) { champLog('ERROR copa: ' + (e && e.message)); }
   tcAfterRace(s);
   player.awards = checkAwards(s).concat(troSum(troCheck()));
 }
@@ -6658,7 +6671,7 @@ function openCupDetail(k) {
   xEl.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     const a = b.dataset.a; initAudio();
     if (a === 'back') openCupsPanel();
-    else if (a === 'quit') { prof.champ = null; saveProf(); openCupDetail(k); }
+    else if (a === 'quit') { prof.champ = null; prof.champAt = Date.now(); saveProf(); champLog('abandonó copa ' + k); openCupDetail(k); }
     else if (a === 'go') { if (!ch) startChampionship(k); else champGo(); }
   });
 }
@@ -8703,7 +8716,7 @@ function cloudPayload() {
   const data = {}, ghosts = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('driftloop2test_') !== 0) continue;
     if (k.indexOf('driftloop2test_ghost_') === 0) { if (k.indexOf('diaria') < 0) try { const g = JSON.parse(localStorage.getItem(k)); if (g && g.d) { const d = g.half ? [].concat(...g.d.map(r => [r, r])) : g.d; ghosts[k.slice(16)] = { t: g.t, model: g.model, L: g.L, e: encodeGhostData(d) }; } } catch(e) {} }
-    else if (k.indexOf('driftloop2test_rival_') !== 0 && !/^driftloop2test_(fb|cloudsync|daily_trk|fxl|fxl2|did|ql|ql2|ql3)$/.test(k) && !/go$/.test(k)) data[k] = localStorage.getItem(k); }
+    else if (k.indexOf('driftloop2test_rival_') !== 0 && !/^driftloop2test_(fb|cloudsync|daily_trk|fxl|fxl2|did|ql|ql2|ql3|cuplog)$/.test(k) && !/go$/.test(k)) data[k] = localStorage.getItem(k); }
   return JSON.stringify({ v: 1, data, ghosts, did: DEV_ID, la: prof.savedAt || 0 });
 }
 function cloudApply(raw) {
@@ -8712,6 +8725,9 @@ function cloudApply(raw) {
     const mine = JSON.parse(localStorage.getItem('driftloop2test_profile') || '{}').set || {}, np = JSON.parse(p.data.driftloop2test_profile); np.set = np.set || {};
     if (mine.quality) np.set.quality = mine.quality; else delete np.set.quality;
     if (mine.qv) np.set.qv = mine.qv; else delete np.set.qv;
+    // el avance de las copas nunca retrocede: gana la copa más reciente y se queda el mejor puesto de cada copa
+    if ((prof.champAt || 0) > (np.champAt || 0)) { np.champ = prof.champ ? JSON.parse(JSON.stringify(prof.champ)) : null; np.champAt = prof.champAt; }
+    np.cups = np.cups || {}; for (const k in prof.cups || {}) np.cups[k] = Math.min(np.cups[k] || 99, prof.cups[k]);
     p.data.driftloop2test_profile = JSON.stringify(np);
   } catch(e) {}
   for (const k in p.data) if (!/^driftloop2test_(ql\d?|fxl\d?)$/.test(k)) localStorage.setItem(k, p.data[k]);   // calidad aprendida: de cada celular
@@ -8721,7 +8737,8 @@ function cloudApply(raw) {
 const SAVE2_MASK = ['d2', 'at2', 'lvl2', 'money2', 'dev2'].map(f => 'updateMask.fieldPaths=' + f).join('&');
 function save2Of(d) { const o = d ? fsDec(d) : null; return o && o.d2 ? { data: o.d2, at: +o.at2 || 0, lvl: o.lvl2, money: o.money2, dev: o.dev2 } : null; }
 async function cloudPush() {
-  if (!cloudOn() || CLOUD.busy) return;
+  if (!cloudOn() || CLOUD.busy || CLOUD.asking) return;
+  if (!CLOUD.pulled) { if (!CLOUD.pulling) cloudPull(false); return; }   // primero ver si otro celular guardó algo más nuevo
   CLOUD.busy = true;
   let uploaded = false, localAt = 0;
   const uid = fbAuth.uid;
@@ -8744,20 +8761,24 @@ async function cloudPush() {
 function cloudSoon(ms) { if (!cloudOn()) return; clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(cloudPush, ms === undefined ? 15000 : ms); }
 // al iniciar sesión o abrir el juego: ¿hay una partida más nueva en la nube?
 async function cloudPull(fromLogin) {
-  if (!cloudOn()) return;
-  let d;
-  try { d = await fsReq('GET', `/saves/${fbAuth.uid}`); } catch(e) { CLOUD.err = 'Sin conexión con la nube'; return; }
+  if (!cloudOn() || CLOUD.pulling || CLOUD.asking) return;
+  let d; CLOUD.pulling = true;
+  try { d = await fsReq('GET', `/saves/${fbAuth.uid}`); } catch(e) { CLOUD.err = 'Sin conexión con la nube'; CLOUD.pulling = false; setTimeout(() => { if (!CLOUD.pulled) cloudPull(false); }, 30000); return; }
+  CLOUD.pulling = false;
   const c = save2Of(d);
-  if (!c) { await cloudPush(); return; } CLOUD.last = c.at;
-  if (c.at <= CLOUD.sync.at) { if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // la nube no tiene nada nuevo
+  if (!c) { CLOUD.pulled = true; await cloudPush(); return; } CLOUD.last = c.at;
+  if (c.at <= CLOUD.sync.at) { CLOUD.pulled = true; if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // la nube no tiene nada nuevo
   let mine = null; try { const pd = JSON.parse(c.data); if (pd.did && pd.did === DEV_ID) mine = pd; } catch(e) {}
-  if (mine) { CLOUD.sync = { at: c.at, localAt: mine.la || 0 }; cloudSyncSave(); if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // es la que subió este mismo celular: no hay nada que preguntar
+  if (mine) { CLOUD.pulled = true; CLOUD.sync = { at: c.at, localAt: mine.la || 0 }; cloudSyncSave(); if ((prof.savedAt || 0) > CLOUD.sync.localAt) cloudSoon(2000); return; }   // es la que subió este mismo celular: no hay nada que preguntar
   const localChanged = (prof.savedAt || 0) > CLOUD.sync.localAt, fresh = (prof.lvl || 1) <= 1 && (prof.earned || 0) < 3000;
-  if (fresh || (!localChanged && !fromLogin)) { cloudUse(c); return; }
-  cloudAsk(c);
+  // nunca en medio de una carrera (ni entre carreras de una copa): se espera a estar en el menú
+  CLOUD.asking = true;
+  const go = () => { if (state !== 'menu' || champRace || reloading || paused) { setTimeout(go, 2000); return; } if (fresh || (!localChanged && !fromLogin)) cloudUse(c); else cloudAsk(c); };
+  go();
 }
 function cloudUse(c) {
-  try { cloudApply(c.data); let la = 0; try { la = JSON.parse(JSON.parse(c.data).data.driftloop2test_profile).savedAt || 0; } catch(e) {} CLOUD.sync = { at: c.at, localAt: la }; cloudSyncSave(); } catch(e) { return; }
+  champLog('partida traída de la nube');
+  try { cloudApply(c.data); let la = 0; try { la = JSON.parse(JSON.parse(c.data).data.driftloop2test_profile).savedAt || 0; } catch(e) {} CLOUD.sync = { at: c.at, localAt: la }; cloudSyncSave(); } catch(e) { CLOUD.asking = false; CLOUD.pulled = true; return; }
   try { sessionStorage.setItem('driftloop2test_s', '1'); } catch(e) {}
   location.reload();
 }
@@ -8768,7 +8789,7 @@ function cloudAsk(c) {
     <div class="cldc"><button data-b="cloud"><b>☁ LA DE LA NUBE</b><span>Nivel ${+c.lvl || 1} · ${fmtMoney(+c.money || 0)}</span><small>guardada ${ago(c.at)} desde ${c.dev === 'app' ? 'la app' : 'la página'}</small></button>
     <button data-b="local"><b>📱 LA DE ACÁ</b><span>Nivel ${prof.lvl || 1} · ${fmtMoney(Math.round(prof.money || 0))}</span><small>reemplaza la de la nube</small></button></div></div>`;
   bkEl.style.display = 'flex';
-  bkEl.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { bkEl.style.display = 'none'; if (b.dataset.b === 'cloud') cloudUse(c); else cloudPush(); });
+  bkEl.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { bkEl.style.display = 'none'; CLOUD.asking = false; CLOUD.pulled = true; if (b.dataset.b === 'cloud') cloudUse(c); else { champLog('eligió la partida de este celular'); cloudPush(); } });
 }
 // ---- iniciar sesión ----
 function googleLogin() {
@@ -8797,7 +8818,7 @@ function googleLogin() {
   if (window.google && google.accounts && google.accounts.id) ready();
   else { const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = ready; sc.onerror = () => { msg.style.color = '#ff8a7a'; msg.textContent = 'No se pudo cargar Google.'; }; document.head.appendChild(sc); }
 }
-function googleLogout() { fbAuth = null; fbSave(); CLOUD.sync = { at: 0, localAt: 0 }; cloudSyncSave(); popup('Sesión cerrada', '#c9d1d9'); if (paused) pRender(); }
+function googleLogout() { fbAuth = null; fbSave(); CLOUD.pulled = false; CLOUD.asking = false; CLOUD.sync = { at: 0, localAt: 0 }; cloudSyncSave(); popup('Sesión cerrada', '#c9d1d9'); if (paused) pRender(); }
 // la app recibe la sesión desde Chrome: driftloop://login#rt=...
 async function nativeLoginUrl(url) {
   const h = url.split('#')[1] || url.split('?')[1] || '', q = {}; for (const kv of h.split('&')) { const [k, v] = kv.split('='); if (k) q[k] = decodeURIComponent(v || ''); }
@@ -9233,7 +9254,13 @@ try {
   const pending = localStorage.getItem('driftloop2test_champgo') === '1' || sessionStorage.getItem('driftloop2test_champgo') === '1';
   if (pending) {
     localStorage.removeItem('driftloop2test_champgo'); sessionStorage.removeItem('driftloop2test_champgo');
-    if (currentChampRound()) { introMark(); if (introPhase === 'splash') { spEl.style.display='none'; introPhase=null; } setTimeout(champGo,350); }
+    if (currentChampRound()) { introMark(); if (introPhase === 'splash') { spEl.style.display='none'; introPhase=null; } setTimeout(champGo,350);
+      // si algo tapó la largada (un cartel, el menú), se vuelve a intentar
+      let tries = 0; const chk = () => { const r = currentChampRound(); if (!r || champRace || reloading || r.track !== TRACK_KEY) return;
+        if (state === 'menu' && !panelOpen && !paused && !garageOpen && bkEl.style.display !== 'flex') { champLog('reintento de largada'); champGo(); return; }
+        if (++tries < 20) setTimeout(chk, 1000); };
+      setTimeout(chk, 1800); }
+    else champLog('recarga sin carrera de copa pendiente');
   }
 } catch(e) {}
 scheduleMainFrame();
