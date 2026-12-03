@@ -910,36 +910,81 @@ function vibrate(ms) { if (CALIB) return;
    ANUNCIOS CON RECOMPENSA (AdMob por Capacitor, plugin @capacitor-community/admob).
    Si el plugin no está instalado (página web o app sin AdMob) no aparece ningún botón.
    ===================================================================== */
-const ADS = { ok: false, ready: false, loading: false, busy: false, test: true,          // test: true = anuncios de prueba
-              unit: 'ca-app-pub-3940256099942544/5224354917' };                           // ← ID de prueba de Google: cambiar por el tuyo
-async function adsInit() { const A = NP('AdMob'); if (!A || ADS.ok) return; try { await A.initialize({ initializeForTesting: ADS.test }); ADS.ok = true; adsLoad(); } catch(e) {} }
-async function adsLoad() {
-  const A = NP('AdMob'); if (!A || !ADS.ok || ADS.ready || ADS.loading) return;
-  ADS.loading = true; try { await A.prepareRewardVideoAd({ adId: ADS.unit, isTesting: ADS.test }); ADS.ready = true; } catch(e) {} ADS.loading = false;
-}
-function adsReady() { return ADS.ok && ADS.ready && !ADS.busy; }
-// muestra el anuncio; devuelve true solo si lo vio entero
-async function adsShow() {
-  const A = NP('AdMob'); if (!A || !adsReady()) return false;
-  ADS.busy = true; ADS.ready = false; let ok = false; const subs = [];
-  try { if (AU.ok) AU.ac.suspend(); } catch(e) {} try { speechSynthesis.cancel(); } catch(e) {}   // el anuncio va sin el sonido del juego
+const ADS = { ok:false, allowed:false, ready:false, loading:false, busy:false, initializing:false,
+  test:false, unit:'ca-app-pub-7781513298771428/3103163603',
+  interUnit:'ca-app-pub-7781513298771428/4996111037', interReady:false, interLoading:false,
+  races:0, privacyRequired:false, lastFull:0 };
+function adsId(inter) { return ADS.test ? (inter ? 'ca-app-pub-3940256099942544/1033173712' : 'ca-app-pub-3940256099942544/5224354917') : (inter ? ADS.interUnit : ADS.unit); }
+async function adsInit() {
+  const A=NP('AdMob'); if(!A || ADS.initializing || ADS.ok || ADS.busy) return;
+  ADS.initializing=true;
   try {
-    ok = await new Promise(res => {
-      let got = false;
-      const on = (ev, fn) => { try { const h = A.addListener(ev, fn); subs.push(h); } catch(e) {} };
-      on('onRewardedVideoAdReward', () => { got = true; });
-      on('onRewardedVideoAdDismissed', () => setTimeout(() => res(got), 400));
-      on('onRewardedVideoAdFailedToShow', () => res(false));
-      A.showRewardVideoAd().then(() => { got = true; }).catch(() => res(false));
-      setTimeout(() => res(got), 120000);
-    });
-  } catch(e) {}
-  for (const h of subs) try { Promise.resolve(h).then(x => x && x.remove && x.remove()); } catch(e) {}
-  ADS.busy = false; setTimeout(adsLoad, 800);
-  try { if (AU.ok) AU.ac.resume(); } catch(e) {} last = performance.now();
-  return ok;
+    let info=await A.requestConsentInfo();
+    if(info.isConsentFormAvailable && info.status==='REQUIRED') {
+      ADS.busy=true;
+      try { info=await A.showConsentForm(); } finally { ADS.busy=false; }
+    }
+    ADS.privacyRequired=info.privacyOptionsRequirementStatus==='REQUIRED';
+    ADS.allowed=info.canRequestAds===true;
+    if(ADS.allowed){ await A.initialize({initializeForTesting:ADS.test}); ADS.ok=true; adsLoad(); adsLoadInter(); }
+  } catch(e) { ADS.allowed=false; } finally { ADS.initializing=false; }
 }
-if (NATIVE) setTimeout(adsInit, 3000);
+async function adsPrivacy() {
+  const A=NP('AdMob'); if(!A || ADS.busy || ADS.initializing) return;
+  ADS.busy=true; ADS.allowed=false; ADS.ready=false; ADS.interReady=false;
+  try {
+    await A.showPrivacyOptionsForm();
+    const info=await A.requestConsentInfo();
+    ADS.allowed=info.canRequestAds===true; ADS.privacyRequired=info.privacyOptionsRequirementStatus==='REQUIRED';
+    if(ADS.allowed && !ADS.ok){await A.initialize({initializeForTesting:ADS.test}); ADS.ok=true;}
+  } catch(e) { ADS.allowed=false; }
+  finally { ADS.busy=false; last=performance.now(); if(ADS.allowed){adsLoad();adsLoadInter();} }
+}
+async function adsLoad() {
+  const A=NP('AdMob'); if(!A||!ADS.ok||!ADS.allowed||ADS.ready||ADS.loading||ADS.busy) return;
+  ADS.loading=true; try { await A.prepareRewardVideoAd({adId:adsId(false),isTesting:ADS.test}); ADS.ready=ADS.allowed; } catch(e) {} finally {ADS.loading=false;}
+}
+async function adsLoadInter() {
+  const A=NP('AdMob'); if(!A||!ADS.ok||!ADS.allowed||ADS.interReady||ADS.interLoading||ADS.busy) return;
+  ADS.interLoading=true; try {await A.prepareInterstitial({adId:adsId(true),isTesting:ADS.test}); ADS.interReady=ADS.allowed;} catch(e) {} finally {ADS.interLoading=false;}
+}
+function adsReady(){return ADS.ok&&ADS.allowed&&ADS.ready&&!ADS.busy&&!ADS.initializing;}
+async function adsFull(inter) {
+  const A=NP('AdMob'); if(!A||!ADS.allowed||ADS.busy||!(inter?ADS.interReady:adsReady())) return false;
+  ADS.busy=true; if(inter) ADS.interReady=false; else ADS.ready=false;
+  const subs=[]; let timer, earned=false, audioWasRunning=false;
+  try { audioWasRunning=AU.ok&&AU.ac.state==='running'; if(audioWasRunning) AU.ac.suspend(); } catch(e) {}
+  try { speechSynthesis.cancel(); } catch(e) {}
+  try {
+    let resolve; const done=new Promise(r=>{resolve=r;});
+    const on=async(ev,fn)=>{subs.push(await A.addListener(ev,fn));};
+    if(!inter) await on('onRewardedVideoAdReward',()=>{earned=true;});
+    await on(inter?'interstitialAdDismissed':'onRewardedVideoAdDismissed',()=>resolve(true));
+    await on(inter?'interstitialAdFailedToShow':'onRewardedVideoAdFailedToShow',()=>resolve(false));
+    timer=setTimeout(()=>resolve(false),180000);
+    const show=inter?A.showInterstitial():A.showRewardVideoAd();
+    Promise.resolve(show).catch(()=>resolve(false));
+    const closed=await done;
+    if(closed) ADS.lastFull=Date.now();
+    return closed&&(inter||earned);
+  } catch(e){return false;}
+  finally {
+    clearTimeout(timer); for(const h of subs) try {await h.remove();} catch(e){}
+    ADS.busy=false; setTimeout(()=>{adsLoad();adsLoadInter();},1000);
+    try {if(audioWasRunning&&AU.ok) AU.ac.resume();} catch(e){} last=performance.now();
+  }
+}
+function adsShow(){return adsFull(false);}
+async function adsBetween(race){
+  if(!race||race.adCounted||tut) return;
+  race.adCounted=true; ADS.races++;
+  if(ADS.races<4||Date.now()-ADS.lastFull<60000||!ADS.interReady||!ADS.allowed||ADS.busy) {adsLoadInter();return;}
+  ADS.races=0; await adsFull(true);
+}
+if(NATIVE) {
+  setTimeout(adsInit,3000);
+  setInterval(()=>{if(!ADS.busy&&!ADS.initializing&&state==='menu'){if(!ADS.ok) adsInit();else {adsLoad();adsLoadInter();}}},60000);
+}
 function adsCanDouble() { const d = prof.adx || {}; return adsReady() && (player.earn || 0) > 0 && !player.x2 && !(d.d === todayKey() && d.n >= 5); }
 async function adsDouble(btn) {
   if (!adsCanDouble()) return;
@@ -3366,7 +3411,7 @@ function makeCar(isPlayer) {
     // y el motor de JavaScript no tiene que rehacer el código rápido ni crear basura en cada cuadro (eso daba tirones)
     loose: 0, mass: 1, moto: false, low: false, mistakeP: 0.12, x: 0.5, y: 0.5, h: 0.5, vx: 0.5, vy: 0.5, r: 0.5, steer: 0.5, axL: 0.5, idx: 0, sPrev: 0.5,
     spr: null, num: 0, bonus: 0, earn: 0, st: null, trafficFront: null, rb: 0.5, puddle: false, surf: null, lastFyR: 0.5, vp: 0.5, vr: 0.5, dmg: 0, dents: null,
-    dlDamage: null, broken: null, stallT: 0.5, boostT: 0.5, popFx: 0.5, lean: 0.5, wobT: 0.5, airT: 0, airDur: 0, height: 0, splashT: 0, champDone: false };
+    dlDamage: null, broken: null, stallT: 0.5, boostT: 0.5, popFx: 0.5, lean: 0.5, wobT: 0.5, airT: 0, airDur: 0, height: 0, splashT: 0, champDone: false, adCounted: false, adTransition: false };
   c.x = c.y = c.h = c.vx = c.vy = c.r = c.steer = c.axL = c.sPrev = c.rb = c.lastFyR = c.vp = c.vr = c.stallT = c.boostT = c.popFx = c.lean = c.wobT = 0;
   return c;
 }
@@ -5559,6 +5604,7 @@ function pRender() {
     btn('SALIR AL MENÚ', '', () => { closePause(); if (tut) endTutorial(true); endChampRace(); endTT(); endElim(); endDuo(); endDrift(); endEvent(); resetRace(); state = 'menu'; stateT = 0; });
   } else { btn('✓ LISTO', 'go', () => closePause()); btn('▶ VER LA INTRO', '', () => { closePause(); startIntro(); }, '#pHelp'); btn('👆 REPETIR EL TUTORIAL', '', () => { closePause(); startTutorial(); }, '#pHelp');
     btn('', 'googleAccess', () => openCloud(), '#pAccount'); q('#pAccount .googleAccess').dataset.googleAccess = 'settings'; refreshGoogleAccess(); btn('📤 COPIAR CÓDIGO DE RESPALDO', '', () => openBackup('export'), '#pAccount'); btn('📥 RESTAURAR PARTIDA', '', () => openBackup('import'), '#pAccount');
+    if (NP('AdMob') && ADS.privacyRequired) btn(EN ? 'AD PRIVACY OPTIONS' : 'PRIVACIDAD DE ANUNCIOS', '', () => adsPrivacy(), '#pAccount');
     if (fbAuth && fbAuth.uid) btn('🗑 BORRAR MI CUENTA Y DATOS ONLINE', 'danger', () => openDeleteAccount(), '#pAccount'); }
 
   const row = (parent, label, sub, ctrl) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div>${label}${sub ? `<small>${sub}</small>` : ''}</div>`; r.appendChild(ctrl); q(parent).appendChild(r); };
@@ -5989,8 +6035,14 @@ function resRender() {
         : '<button class="go" data-a="again">REVANCHA ▶</button><button class="s" data-a="gar">GARAJE</button><button class="s" data-a="menu">MENÚ</button>')}</div>`;
   resPodium();
   if (player.xpGain && player.xpGain.ups.length && !player.xpGain.shown) { player.xpGain.shown = true; const ups = player.xpGain.ups; setTimeout(() => { if (resShown) showLevelUp(ups); }, 1700); }
-  rEl.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+  rEl.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    if (ADS.busy || player.adTransition) return;
     initAudio(); const act = b.dataset.a;
+    if (['cup','again','gar','next','final','menu'].includes(act)) {
+      const race = player; race.adTransition = true;
+      try { await adsBetween(race); } finally { race.adTransition = false; }
+      if (race !== player || !resShown) return;
+    }
     if (act === 'cup') { hideRes(); endChampRace(); endEvent(); resetRace(); guideGo(); return; }
     if (act === 'x2') { adsDouble(b); return; }
     if (act === 'rp' || act === 'clip') { startReplay(act === 'clip'); return; }
