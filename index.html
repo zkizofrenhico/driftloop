@@ -7983,6 +7983,11 @@ function showNews(tries) {
   bkEl.querySelector('[data-b=ok]').onclick = () => { bkEl.style.display = 'none'; openRanking(); };
 }
 setTimeout(() => showNews(0), 6500);
+// las ligas de amigos y el nombre de piloto de la versión 1 siguen en la 2.0
+try { const v1 = !prof.v1lg && JSON.parse(localStorage.getItem('driftloop_profile') || 'null'); if (v1) { let ch = true; prof.v1lg = 1;
+  if (Array.isArray(v1.leagues) && v1.leagues.length) { prof.leagues = prof.leagues || []; for (const L of v1.leagues) if (L && L.code && !prof.leagues.some(x => x.code === L.code)) { prof.leagues.push({ code: L.code, name: L.name }); ch = true; } }
+  if (!prof.name && v1.name) { prof.name = String(v1.name).slice(0, 12); ch = true; }
+  if (ch) saveProf(); } } catch(e) {}
 setTimeout(() => { try { if (rankOn()) lgSyncAll(LG_WORLD.code).catch(() => {}); } catch(e) {} }, 9000);   // por si hiciste récords sin conexión
 // ---- aviso de versión nueva (solo en la app instalada desde Google Play) ----
 let updAsked = false;
