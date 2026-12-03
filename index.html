@@ -5618,6 +5618,8 @@ const MCSS = `
 #menu .tag{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:14px;font-weight:700;letter-spacing:5px;color:#c9d1d9}
 #menu .tag i{display:block;width:34px;height:3px;background:repeating-linear-gradient(90deg,#e1251b 0 8px,#fff 8px 16px)}
 #menu .hero{position:relative;flex:1;min-height:120px}
+#menu .rankChip{position:absolute;top:7px;right:8px;z-index:2;display:flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:15px;border:1px solid rgba(255,210,63,.55);background:rgba(10,13,18,.78);color:#ffd23f;font:800 italic 15px 'Barlow Condensed',sans-serif;letter-spacing:.5px}
+#menu .rankChip svg{width:16px;height:16px}
 #menu .hero canvas{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
 #menu .hero .cname{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:15px;font-weight:700;letter-spacing:2px;color:#c9d1d9}
 #menu .hero .cname b{color:#fff;font-size:20px;font-style:italic;letter-spacing:.5px;margin-right:6px}
@@ -5763,7 +5765,7 @@ function mRender(anim) {
   mEl.innerHTML = `
     <div class="top">${lvlPillHTML()}<div class="topright">${prof.streak && prof.streak.n > 1 ? `<div class="pill strk">🔥 ${prof.streak.n}</div>` : ''}<div class="pill money">${fmtMoney(prof.money)}</div><button class="googleAccess" data-a="google" data-google-access="home"></button><button class="gear" data-a="opt" aria-label="${LX('Opciones','Settings')}">${navIcon('opt')}</button></div></div>
     <div class="logo"><span class="l1">DRIFT</span><span class="l2">LOOP</span></div>
-    <div class="hero"><div class="heroLabel">${LX('VEHÍCULO ACTUAL','CURRENT VEHICLE')}</div><canvas id="mHero"></canvas><div class="cname"><b>${m.name}</b> #${prof.num}</div></div>
+    <div class="hero"><button class="rankChip" data-a="rank">${navIcon('globe')}${LX('RÁNKING','RANKING')}</button><div class="heroLabel">${LX('VEHÍCULO ACTUAL','CURRENT VEHICLE')}</div><canvas id="mHero"></canvas><div class="cname"><b>${m.name}</b> #${prof.num}</div></div>
     <div class="homeSection">${LX('CARRERA LIBRE','FREE RACE')}</div>
     <div class="cards${a(0.26)}">
       <div class="card trk" data-a="tracks"><div class="lab">CIRCUITO <i class="all">▦ ${EN ? 'ALL' : 'TODOS'}</i></div><div class="val">${TRK.name}</div><div class="sub">${TRACK_KEY === 'diaria' ? '<b style="color:#ffd23f">📅 HOY ×2</b>' : 'Récord ' + bestFor(TRACK_KEY)}</div>${TRACK_SVG[TRACK_KEY]}
@@ -5794,7 +5796,7 @@ function mRender(anim) {
     else if (act === 'tt') openTTPanel();
     else if (act === 'lvl') openLevelPanel();
     else if (act === 'gar') openGarage();
-    else if (act === 'rank') openRanking();
+    else if (act === 'rank') { initAudio(); sfxBlip(880, 0.06); openRanking(); }
     else if (act === 'google') openCloud();
     else if (act === 'opt') openPause(true);
     else if (act === 'tracks') { initAudio(); sfxBlip(880, 0.06); openTracksPanel(); }
